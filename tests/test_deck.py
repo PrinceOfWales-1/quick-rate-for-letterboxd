@@ -19,6 +19,7 @@ WATCHED = ["film:2"]
 RATED = ["film:3"]
 PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
 posts, gets = [], []
+MODE = {"signed_in": True, "bare_meta": False}
 
 
 def posters(ids):
@@ -47,6 +48,8 @@ def handle(route):
     if m := re.search(r"/director/([a-z-]+)/$", url):
         return html(posters(DIRECTOR_FILMS.get(m.group(1), [])))
     if "/ajax/letterboxd-metadata/" in url:
+        if MODE["bare_meta"]:
+            return j({"result": True, "csrf": "tok-meta"})  # no lists at all: must NOT mean signed out
         return j({"result": True, "csrf": "tok-meta", "watched": WATCHED, "ratings": [{"uid": u, "rating": 8} for u in RATED], "liked": [], "watchlisted": []})
     if m := re.search(r"/film/film-(\d+)/json/", url):
         i = int(m.group(1))
@@ -64,8 +67,9 @@ def handle(route):
         if m := re.search(r"/film/(film-\d+)/(add-to-watchlist|remove-from-watchlist)/", url):
             posts.append((m.group(2), m.group(1), parse_qs(req.post_data or "")))
             return j({"result": True, "csrf": "tok-after-post"})
-    return html("<html><head><script>var person = { username: \"owaindutfield\", loggedIn: true };</script></head>"
-                "<body class='logged-in'><header id='header'><nav class='main-nav'><ul class='navitems'><li class='navitem'><a>+ Log</a></li></ul></nav></header>"
+    who = ('username: \"owaindutfield\"\n , loggedIn: true', 'logged-in') if MODE["signed_in"] else ('username: \"\"\n , loggedIn: false', 'logged-out')
+    return html("<html><head><script>var x = 1, person = {\n " + who[0] + "\n , showAds: true };</script></head>"
+                "<body class='" + who[1] + "'><header id='header'><nav class='main-nav'><ul class='navitems'><li class='navitem'><a>+ Log</a></li></ul></nav></header>"
                 "<h1>Letterboxd (mock)</h1></body></html>")
 
 
@@ -128,6 +132,12 @@ with sync_playwright() as p:
     page.keyboard.press("w")
     page.wait_for_timeout(300)
     t3 = title(page)
+    # Enter on the focused "Not seen" button presses it
+    before = title(page)
+    sh(page, "[...r.querySelectorAll('.row .btn')].find(b => b.textContent.includes('Not seen')).focus()")
+    page.keyboard.press("Enter"); page.wait_for_timeout(300)
+    check(title(page) != before, f"Enter on a focused button presses it ({before})")
+    t3 = title(page)
     # Skip with X
     page.keyboard.press("x")
     page.wait_for_timeout(300)
@@ -180,5 +190,18 @@ with sync_playwright() as p:
     check(rates[:2] == [("film:50", "8"), ("film:50", "7")], "both ratings were sent for film 50")
     check(any(a == "add-to-watchlist" for a, _, _ in posts), "watchlist add was sent")
     check(all(q.get("__csrf") for _, _, q in posts), "every write carries the CSRF token")
+    # A status reply with no lists is not "signed out"
+    MODE["bare_meta"] = True
+    ctx.service_workers[0].evaluate("chrome.storage.local.clear()")
+    p2 = ctx.new_page(); p2.goto("https://letterboxd.com/films/popular/#quickrate")
+    p2.wait_for_function("document.getElementById('quickrate-host')?.shadowRoot?.querySelector('.card')", timeout=8000)
+    check(True, "missing watched/rated lists still shows films")
+    p2.close()
+    # A genuinely signed-out page asks you to sign in
+    MODE["bare_meta"] = False; MODE["signed_in"] = False
+    p3 = ctx.new_page(); p3.goto("https://letterboxd.com/films/popular/#quickrate")
+    p3.wait_for_function("document.getElementById('quickrate-host')?.shadowRoot?.querySelector('.empty .title')?.textContent === 'Sign in to Letterboxd first'", timeout=8000)
+    check(True, "signed-out page shows 'Sign in to Letterboxd first'")
+    p3.screenshot(path=f"{SHOTS}/5-signed-out.png")
     ctx.close()
 print("ALL CHECKS PASSED")

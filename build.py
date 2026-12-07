@@ -18,7 +18,7 @@ SRC, DIST = ROOT / "src", ROOT / "dist"
 BASE = {
     "manifest_version": 3,
     "name": "Quick Rate for Letterboxd",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "description": "Rate films on Letterboxd one at a time. Picks from your favourites, half stars, swipe to skip or add to watchlist.",
     "icons": {s: f"icons/icon-{s}.png" for s in ("16", "32", "48", "128")},
     "action": {

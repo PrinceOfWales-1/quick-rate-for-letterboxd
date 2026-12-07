@@ -1,0 +1,48 @@
+name: Letterboxd canary
+
+# Weekly check that everything Quick Rate relies on still exists on letterboxd.com.
+# Read-only: GET requests and one status lookup, no account, nothing written.
+on:
+  schedule:
+    - cron: '0 17 * * 0'   # Sundays 17:00 UTC
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/canary.yml']
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe Letterboxd
+        run: |
+          set -u
+          B=https://letterboxd.com
+          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+          FILM=the-lord-of-the-rings-the-fellowship-of-the-ring
+          fails=0
+          get()  { curl -sS -A "$UA" -o /tmp/body -w '%{http_code}' "$B$1"; }
+          ok()   { echo "PASS  $1"; }
+          bad()  { echo "FAIL  $1"; fails=$((fails+1)); }
+          need() { # name, path, grep pattern, min count
+            code=$(get "$2"); n=$(grep -o -- "$3" /tmp/body | wc -l)
+            if [ "$code" = 200 ] && [ "$n" -ge "$4" ]; then ok "$1 ($n)"; else bad "$1 (HTTP $code, $n matches of '$3')"; fi; }
+          status() { # name, path, expected code (405 = exists but needs POST)
+            code=$(get "$2"); if [ "$code" = "$3" ]; then ok "$1 ($code)"; else bad "$1 (got $code, want $3)"; fi; }
+
+          need "popular list"        "/csi/films/films-browser-list/popular/page/1/?esiAllowFilters=true" 'data-postered-identifier=' 50
+          need "film json"           "/film/$FILM/json/"            '"uid":"film:' 1
+          need "poster json"         "/film/$FILM/poster/std/230/"  '"url":"https://' 1
+          need "similar films"       "/film/$FILM/similar/"         'data-item-slug=' 20
+          need "director link"       "/film/$FILM/"                 'href="/director/' 1
+          need "director films"      "/director/peter-jackson/"     'data-item-slug=' 10
+          need "signed-in marker"    "/"                            'person = {' 1
+          need "header nav"          "/"                            'class="navitems"' 1
+          status "rate endpoint"     "/s/film:51930/rate/"          405
+          status "watchlist endpoint" "/film/$FILM/add-to-watchlist/" 405
+          code=$(curl -sS -A "$UA" -o /tmp/body -w '%{http_code}' -X POST -d 'productions=film:51930' "$B/ajax/letterboxd-metadata/")
+          if [ "$code" = 200 ] && grep -q '"result":true' /tmp/body; then ok "status lookup"; else bad "status lookup (HTTP $code)"; fi
+
+          if grep -qi 'cf-chl\|challenge-platform\|Just a moment' /tmp/body; then echo "NOTE  Cloudflare challenged GitHub's runner; results may be unreliable"; fi
+          echo "$fails failure(s)"
+          [ "$fails" = 0 ]

@@ -77,13 +77,12 @@
 
   const popularPage = (n) => getDoc(`/csi/films/films-browser-list/popular/page/${n}/?esiAllowFilters=true`).then(filmsIn);
 
-  // Your watched / rated / watchlisted status. No "watched" key back = not signed in.
+  // Your watched / rated / watchlisted status for a batch of films.
   async function fetchStatus(uids) {
     const done = new Set();
     for (let i = 0; i < uids.length; i += 100) {
-      const j = await postForm('/ajax/letterboxd-metadata/', { productions: uids.slice(i, i + 100) });
-      if (!j || !Array.isArray(j.watched)) return null;
-      for (const u of j.watched) done.add(u);
+      const j = (await postForm('/ajax/letterboxd-metadata/', { productions: uids.slice(i, i + 100) })) || {};
+      for (const u of j.watched || []) done.add(u);
       for (const u of j.watchlisted || []) done.add(u);
       for (const r of j.ratings || []) if (r && r.uid) done.add(r.uid);
     }
@@ -102,15 +101,16 @@
     if (!csrf) await getJSON('/film/the-lord-of-the-rings-the-fellowship-of-the-ring/json/').catch(() => {});
   }
   const rateFilm = async (film, n) => { await ensureCsrf(); return postForm(`/s/${film.uid}/rate/`, { rating: String(n), __csrf: csrf }); };
-  const watchlistAdd = async (film) => { await ensureCsrf(); return postForm(`/film/${film.slug}/add-to-watchlist/`, { __csrf: csrf }); };
+  const watchlistAdd = async (film) => { await ensureCsrf(); return postForm(`/film/${encodeURIComponent(film.slug)}/add-to-watchlist/`, { __csrf: csrf }); };
 
   // ---------- "For you": films your favourites point to ----------
-  function signedInUser() {
+  // Letterboxd's page says who is signed in: person = { username: "...", loggedIn: true, ... }
+  function whoAmI() {
     for (const s of document.scripts) {
-      const m = /\busername:\s*["']([A-Za-z0-9_]+)["']/.exec(s.textContent || '');
-      if (m) return m[1];
+      const m = /person\s*=\s*\{\s*username:\s*["']([^"']*)["']\s*,\s*loggedIn:\s*(true|false)/.exec(s.textContent || '');
+      if (m) return { user: /^[A-Za-z0-9_]+$/.test(m[1]) ? m[1] : null, loggedIn: m[2] === 'true' };
     }
-    return null;
+    return { user: null, loggedIn: !document.body.classList.contains('logged-out') };
   }
 
   async function pool(items, n, fn) {
@@ -141,7 +141,7 @@
     // 1. Films Letterboxd lists as similar to each favourite (earlier in the list = closer).
     let done = 0;
     const infos = await pool(favs, 4, async (fav) => {
-      const [sim, info] = await Promise.all([getDoc(`/film/${fav.slug}/similar/`).then(filmsIn), getJSON(`/film/${fav.slug}/json/`).catch(() => null)]);
+      const [sim, info] = await Promise.all([getDoc(`/film/${encodeURIComponent(fav.slug)}/similar/`).then(filmsIn), getJSON(`/film/${encodeURIComponent(fav.slug)}/json/`).catch(() => null)]);
       sim.forEach((f, i) => add(f, 1 + 0.5 * (1 - i / sim.length)));
       progress(++done, favs.length);
       return info;
@@ -158,7 +158,7 @@
     });
     const topDirectors = [...byDirector.values()].filter((v) => v.length >= 2).sort((a, b) => b.length - a.length).slice(0, 8);
     await pool(topDirectors, 3, async (favsBy) => {
-      const page = await getDoc(`/film/${favsBy[0].slug}/`);
+      const page = await getDoc(`/film/${encodeURIComponent(favsBy[0].slug)}/`);
       const link = page.querySelector('a[href^="/director/"]');
       if (!link) return;
       const films = filmsIn(await getDoc(link.getAttribute('href')));
@@ -226,19 +226,19 @@
     state.loading = true;
     try {
       if (state.recs === null) {
-        const user = signedInUser();
+        const { user, loggedIn } = whoAmI();
+        state.signedOut = !loggedIn;
         state.recs = [];
-        if (user) {
+        if (user && loggedIn) {
           setStatus('Looking at your favourite films…');
           state.recs = await loadRecommendations(user, (n, of) => setStatus(`Finding films for you… (${n} of ${of} favourites)`)).catch(() => []);
         }
       }
       let empty = 0;
-      while (state.queue.length < 6 && empty < MAX_EMPTY_PAGES && !state.exhausted) {
+      while (state.queue.length < 6 && empty < MAX_EMPTY_PAGES && !state.exhausted && !state.signedOut) {
         const films = await nextBatch();
         if (!films.length) break;
         const done = await fetchStatus(films.map((f) => f.uid));
-        if (done === null) { state.signedOut = true; break; }
         const inQueue = new Set(state.queue.map((f) => f.uid));
         if (state.current) inQueue.add(state.current.film.uid);
         const fresh = films.filter((f) => !done.has(f.uid) && !isSkipped(f.uid) && !inQueue.has(f.uid) && !state.done.has(f.uid));
@@ -399,7 +399,7 @@
     const meta = el('div', 'meta');
     const title = el('div', 'title');
     const link = el('a', '', film.label);
-    link.href = `/film/${film.slug}/`;
+    link.href = `/film/${encodeURIComponent(film.slug)}/`;
     link.target = '_blank';
     link.rel = 'noopener';
     title.append(link);
@@ -560,7 +560,7 @@
     const digit = /^Digit([1-5])$/.exec(e.code);
     if (k === 'Escape') closeDeck();
     else if (digit && !e.ctrlKey && !e.metaKey && !e.altKey) rate(Number(digit[1]) * 2 - (e.shiftKey ? 1 : 0));
-    else if (k === 'Enter' || k === 'ArrowRight') next();
+    else if ((k === 'Enter' || k === 'ArrowRight') && state.current && state.current.film === state.queue[0]) next();
     else if (k === 'x' || k === 'X' || k === 'ArrowLeft') skip();
     else if (k === 'w' || k === 'W') watchlist();
     else handled = false;
