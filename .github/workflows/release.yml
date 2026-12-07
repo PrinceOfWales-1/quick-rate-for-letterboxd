@@ -1,0 +1,90 @@
+name: Build, test and release
+
+# Every push / pull request: build both packages and run the end-to-end test.
+# Pushing a tag like v0.2.0: also create a GitHub Release with the zips and
+# submit them to each store whose keys are saved as repository secrets.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: Build
+        run: python3 build.py
+      - name: Tag matches manifest version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v=$(python3 -c "import json;print(json.load(open('dist/chrome-edge/manifest.json'))['version'])")
+          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} but manifest says $v — bump version in build.py"; exit 1; }
+      - name: Lint Firefox package
+        run: npx --yes web-ext@8 lint --source-dir dist/firefox
+      - name: End-to-end test (Chromium, mocked Letterboxd)
+        run: |
+          pip install playwright==1.49.1
+          python3 -m playwright install --with-deps chromium
+          mkdir -p shots
+          xvfb-run -a python3 tests/test_deck.py dist/chrome-edge shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: dist/*.zip
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: packages, path: dist }
+      - name: GitHub Release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+
+      - name: Chrome Web Store
+        env:
+          EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
+          CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
+          CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
+          REFRESH_TOKEN: ${{ secrets.CHROME_REFRESH_TOKEN }}
+        run: |
+          if [ -z "$EXTENSION_ID" ]; then echo "No Chrome secrets yet, skipping"; exit 0; fi
+          npx --yes chrome-webstore-upload-cli@3 --source dist/quick-rate-chrome-edge.zip \
+            --extension-id "$EXTENSION_ID" --client-id "$CLIENT_ID" --client-secret "$CLIENT_SECRET" --refresh-token "$REFRESH_TOKEN"
+
+      - name: Firefox Add-ons
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ]; then echo "No Firefox secrets yet, skipping"; exit 0; fi
+          mkdir ff && cd ff && unzip -q ../dist/quick-rate-firefox.zip
+          npx --yes web-ext@8 sign --channel listed --api-key "$AMO_JWT_ISSUER" --api-secret "$AMO_JWT_SECRET" --source-dir . --artifacts-dir ../signed
+
+      - name: Edge Add-ons
+        env:
+          PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
+          CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+          API_KEY: ${{ secrets.EDGE_API_KEY }}
+        run: |
+          if [ -z "$PRODUCT_ID" ]; then echo "No Edge secrets yet, skipping"; exit 0; fi
+          base="https://api.addons.microsoftedge.microsoft.com/v1/products/$PRODUCT_ID/submissions"
+          hdr=(-H "Authorization: ApiKey $API_KEY" -H "X-ClientID: $CLIENT_ID")
+          loc=$(curl -sS -D - -o /dev/null "${hdr[@]}" -H "Content-Type: application/zip" \
+                 -X POST --data-binary @dist/quick-rate-chrome-edge.zip "$base/draft/package" | awk -F': ' 'tolower($1)=="location"{print $2}' | tr -d '\r')
+          echo "Upload operation: $loc"
+          for i in $(seq 1 30); do
+            s=$(curl -sS "${hdr[@]}" "$base/draft/package/operations/$loc" | python3 -c "import sys,json;print(json.load(sys.stdin).get('status',''))")
+            echo "upload status: $s"; [ "$s" = "Succeeded" ] && break; [ "$s" = "Failed" ] && exit 1; sleep 10
+          done
+          curl -sS -f "${hdr[@]}" -H "Content-Type: application/json" -X POST -d '{"notes":"Automated release from GitHub"}' "$base"

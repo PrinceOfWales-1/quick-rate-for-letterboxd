@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quick Rate for Letterboxd</title>
+<meta name="description" content="Free browser extension: rate films one at a time, straight to your Letterboxd. Picks based on your favourites. Chrome, Edge and Firefox.">
+<link rel="icon" href="icon-128.png">
+<style>
+/* VOICE: a cinema lobby at night — calm, confident, one green light.
+   IDEA: the deck itself, shown as the hero object.
+   PICTURE: a poster card mid-swipe with live stars.
+   COLOUR and TYPE: Letterboxd-night #14181c, green #00e054 accent, blue #40bcf4 support; system sans.
+   LAYOUT: title + install left, deck right; stacks on phones. */
+:root{--bg:#14181c;--panel:#1c2228;--line:#2c3440;--ink:#def;--dim:#9ab;--green:#00e054;--blue:#40bcf4;--orange:#ff8000}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;overflow-x:clip}
+a{color:var(--blue)}
+.wrap{max-width:1120px;margin:0 auto;padding:0 max(5vw,18px)}
+header{display:flex;align-items:center;gap:12px;padding-block:22px;font-weight:700;color:#fff}
+header img{width:32px;height:32px;border-radius:7px}
+header nav{margin-left:auto;display:flex;gap:20px;font-weight:500;font-size:15px}
+header nav a{color:var(--dim);text-decoration:none}header nav a:hover{color:#fff}
+.hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:48px;align-items:center;padding-block:40px 72px}
+h1{font-size:clamp(36px,5vw,54px);line-height:1.05;margin:0 0 18px;color:#fff;text-wrap:balance;letter-spacing:-.01em}
+.lede{font-size:19px;color:var(--dim);max-width:34em;margin:0 0 28px}
+.install{display:flex;flex-wrap:wrap;gap:12px}
+.btn{display:inline-flex;align-items:center;gap:10px;min-height:48px;padding:0 20px;border-radius:24px;background:var(--line);color:#fff;text-decoration:none;font-weight:600}
+.btn:hover{background:#3a4552}
+.btn.main{background:#00b020}.btn.main:hover{background:#00c030}
+.btn small{font-weight:400;color:#cde;opacity:.8}
+.note{color:var(--dim);font-size:14px;margin-top:14px}
+</style>
+</head>
+<body>
+<header class="wrap"><img src="icon-128.png" alt=""><span>Quick Rate for Letterboxd</span>
+  <nav><a href="#how">How it works</a><a href="privacy.html">Privacy</a><a href="https://github.com/PrinceOfWales-1/quick-rate-for-letterboxd">GitHub</a></nav></header>
+
+<main>
+<section class="wrap hero">
+  <div>
+    <h1>Rate your films one at a time.</h1>
+    <p class="lede">Click the green star and Letterboxd shows you a film you haven't logged yet, picked from your favourites. Give it stars and it saves to your profile. Haven't seen it? Swipe it away, or onto your watchlist.</p>
+    <div class="install" id="install">
+      <a class="btn main" href="https://github.com/PrinceOfWales-1/quick-rate-for-letterboxd/releases/latest">Download <small>Chrome · Edge · Firefox</small></a>
+      <a class="btn" href="#how">How it works</a>
+    </div>
+    <p class="note">Free, no account, no tracking. Store listings are on the way; until then, see <a href="https://github.com/PrinceOfWales-1/quick-rate-for-letterboxd#try-it-now-no-store-needed">install steps</a>.</p>
+  </div>
+
+<style>
+.deck{position:relative;justify-self:center;width:min(340px,100%);padding:26px 22px 22px;background:var(--panel);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 0 0 1px var(--line);display:grid;justify-items:center;gap:14px}
+.ghost{position:absolute;top:36px;width:190px;aspect-ratio:2/3;border-radius:6px;background:#232a32;transform:rotate(-5deg) translateX(-14px);box-shadow:inset 0 0 0 1px var(--line)}
+.poster{position:relative;width:190px;aspect-ratio:2/3;border-radius:6px;overflow:hidden;transform:rotate(4deg) translateX(10px);box-shadow:0 16px 40px rgba(0,0,0,.6);animation:sway 4s ease-in-out infinite alternate}
+.poster svg{display:block;width:100%;height:100%}
+.stamp{position:absolute;top:12px;left:12px;padding:3px 9px;border:2px solid var(--blue);color:var(--blue);border-radius:4px;font-weight:800;font-size:13px;letter-spacing:.05em;transform:rotate(-8deg);background:rgba(20,24,28,.7)}
+@keyframes sway{from{transform:rotate(0) translateX(0)}to{transform:rotate(5deg) translateX(14px)}}
+.dt{font-weight:700;color:#fff;font-size:18px;text-align:center;line-height:1.2}.dd{color:var(--dim);font-size:14px;margin-top:2px}
+.stars{display:flex;gap:4px}.stars svg{width:36px;height:36px}
+.pill{display:flex;gap:8px}.pill span{padding:8px 14px;border-radius:18px;background:var(--line);font-size:14px;font-weight:600}
+.pill .go{background:#00b020;color:#fff}
+</style>
+  <div class="deck" aria-label="Preview of the Quick Rate deck">
+    <div class="ghost"></div>
+    <div class="poster">
+      <svg viewBox="0 0 200 300" aria-hidden="true">
+        <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d2a4a"/><stop offset=".6" stop-color="#c2552d"/><stop offset="1" stop-color="#f2b15a"/></linearGradient></defs>
+        <rect width="200" height="300" fill="url(#sky)"/>
+        <circle cx="140" cy="170" r="34" fill="#ffe1a0" opacity=".9"/>
+        <path d="M0 230 L50 190 L85 215 L130 175 L200 225 L200 300 L0 300Z" fill="#1b1720"/>
+        <path d="M0 255 L60 228 L120 250 L200 238 L200 300 L0 300Z" fill="#0d0b12"/>
+        <text x="100" y="118" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-size="22" letter-spacing="3">LONG</text>
+        <text x="100" y="144" text-anchor="middle" fill="#fff" font-family="Georgia,serif" font-size="22" letter-spacing="3">SHADOW</text>
+      </svg>
+      <span class="stamp">WATCHLIST</span>
+    </div>
+    <div><div class="dt">Long Shadow</div><div class="dd">Sample film · 2019 · 118 min</div></div>
+    <div class="stars" aria-label="Rated 4 stars">
+      <svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.2 6.6L12 17.4l-5.8 3.2 1.2-6.6L2.5 9.4l6.6-.8z" fill="#00e054"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.2 6.6L12 17.4l-5.8 3.2 1.2-6.6L2.5 9.4l6.6-.8z" fill="#00e054"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.2 6.6L12 17.4l-5.8 3.2 1.2-6.6L2.5 9.4l6.6-.8z" fill="#00e054"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.2 6.6L12 17.4l-5.8 3.2 1.2-6.6L2.5 9.4l6.6-.8z" fill="#00e054"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.2 6.6L12 17.4l-5.8 3.2 1.2-6.6L2.5 9.4l6.6-.8z" fill="#456"/></svg>
+    </div>
+    <div class="pill"><span class="go">Next →</span><span>↶ Undo</span></div>
+  </div>
+</section>
+
+<style>
+.how{background:#101317;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:64px 0}
+h2{font-size:32px;line-height:1.1;color:#fff;margin:0 0 28px}
+.steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.steps div{border-top:3px solid var(--green);padding-top:16px}
+.steps h3{margin:0 0 6px;color:#fff;font-size:19px}
+.steps p{margin:0;color:var(--dim)}
+table{width:100%;border-collapse:collapse;margin-top:44px;font-size:16px}
+th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line)}th{color:var(--dim);font-weight:600}
+kbd{background:var(--line);border-radius:5px;padding:2px 7px;font:600 14px/1.4 ui-monospace,Consolas,monospace;color:#fff;white-space:nowrap}
+</style>
+<section class="how" id="how"><div class="wrap">
+  <h2>How it works</h2>
+  <div class="steps">
+    <div><h3>Picked for you</h3><p>It reads the films you rated 4½ stars or more, then finds what Letterboxd lists as similar and other films by directors you keep coming back to. When those run out, it moves on to Letterboxd's most popular films.</p></div>
+    <div><h3>Saved as you go</h3><p>Stars save to your own Letterboxd profile through your normal sign-in, the same as clicking them on the site. The film stays put until you press Next, so you can change your mind.</p></div>
+    <div><h3>Nothing twice</h3><p>Films you've already watched, rated or watchlisted never show up. Ones you skip stay away for 30 days, then come back in case you've seen them since.</p></div>
+  </div>
+  <table>
+    <thead><tr><th>To</th><th>Click or swipe</th><th>Key</th></tr></thead>
+    <tbody>
+      <tr><td>Rate</td><td>A star (left half = half a star)</td><td><kbd>1</kbd>–<kbd>5</kbd>, <kbd>Shift</kbd> for a half</td></tr>
+      <tr><td>Next film</td><td>Next →</td><td><kbd>Enter</kbd></td></tr>
+      <tr><td>Not seen</td><td>Swipe left</td><td><kbd>X</kbd></td></tr>
+      <tr><td>Add to watchlist</td><td>Swipe right</td><td><kbd>W</kbd></td></tr>
+      <tr><td>Undo</td><td>↶ Undo</td><td><kbd>Z</kbd></td></tr>
+    </tbody>
+  </table>
+</div></section>
+
+<style>
+footer{padding-block:40px 56px;color:var(--dim);font-size:14px}
+footer p{margin:0 0 6px}
+@media (max-width:760px){.hero{grid-template-columns:minmax(0,1fr);gap:40px;padding-top:16px}.steps{grid-template-columns:minmax(0,1fr)}header nav a:not(:last-child){display:none}th:nth-child(2),td:nth-child(2){display:none}}
+@media (prefers-reduced-motion:reduce){.poster{animation:none}}
+</style>
+</main>
+<footer class="wrap">
+  <p>Free and open source. No ads, no analytics, nothing leaves your browser except your own ratings to your own Letterboxd. <a href="privacy.html">Privacy policy</a>.</p>
+  <p>An independent fan project, not made or endorsed by Letterboxd.</p>
+</footer>
+</body>
+</html>
