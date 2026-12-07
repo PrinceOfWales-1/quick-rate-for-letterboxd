@@ -12,7 +12,7 @@ Keep "for Letterboxd" at the end: it's the term people search, and the "for" mak
 
 Chrome allows 132 characters, Edge takes it from the manifest, Firefox allows 250.
 
-**Chrome and Edge (113 chars):**
+**Chrome and Edge (114 chars):**
 > Rate films on Letterboxd one at a time. Picks from your favourites, half stars, swipe to skip or add to watchlist.
 
 **Firefox (≤250):**
@@ -55,15 +55,13 @@ Quick Rate is an independent fan project. It is not made, endorsed or supported 
 
 ## Links (all stores)
 
-- Website / homepage: https://princeofwales-1.github.io/quick-rate-for-letterboxd/
+- Website / homepage: https://github.com/PrinceOfWales-1/quick-rate-for-letterboxd
 - Support: https://github.com/PrinceOfWales-1/quick-rate-for-letterboxd/issues
-- Privacy policy: https://princeofwales-1.github.io/quick-rate-for-letterboxd/privacy.html
+- Privacy policy: https://github.com/PrinceOfWales-1/quick-rate-for-letterboxd/blob/main/PRIVACY.md
 
 ## Images
 
-- Icon: `src/icons/icon-128.png`
-- Screenshots (1280×800): the deck on a real Letterboxd page. Show a film with real stars filled in, and the Rate button in the header. One or two is enough to start.
-- Chrome small promo tile (440×280): optional, but it helps with featuring.
+In Documents\QuickRate\store-kit: icon-128.png, logo-300.png (Edge), and three 1280x800 screenshots.
 
 ## Privacy answers (Chrome "Privacy practices" tab)
 
