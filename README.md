@@ -1,6 +1,6 @@
 # Quick Rate for Letterboxd
 
-Free browser extension for Chrome, Edge and Firefox. Click the green star and you get one film at a time that you haven't logged on Letterboxd yet, picked from your favourites. Give it stars and it saves to your Letterboxd profile. Haven't seen it? Swipe left to skip, or right to add it to your watchlist.
+Free browser extension for Chrome, Edge and Firefox. It adds a **Rate** button to Letterboxd's header: press it and you get one film at a time that you haven't logged on Letterboxd yet, picked from your favourites. Give it stars and it saves to your Letterboxd profile. Haven't seen it? Swipe left to skip, or right to add it to your watchlist.
 
 Website: https://princeofwales-1.github.io/quick-rate-for-letterboxd/
 
@@ -12,14 +12,12 @@ Website: https://princeofwales-1.github.io/quick-rate-for-letterboxd/
 
 | To | Click / swipe | Key |
 |---|---|---|
+| Open | ★ Rate in Letterboxd's header, or the toolbar icon | |
 | Rate | A star (left half = half star) | 1–5, Shift+number for a half (Shift+4 = 3½) |
 | Next film | Next → | Enter or → |
 | Not seen | ✕ Not seen, or swipe left | X or ← |
 | Add to watchlist | + Watchlist, or swipe right | W |
-| Undo | ↶ Undo | Z |
 | Close | ✕, or click outside | Esc |
-
-Undo on a rated film removes the rating (and the "watched" mark it added); undo on a watchlisted film takes it back off your watchlist.
 
 ## Try it now (no store needed)
 
@@ -35,7 +33,7 @@ python3 build.py                      # builds dist/chrome-edge, dist/firefox an
 python3 tests/test_deck.py dist/chrome-edge shots   # end-to-end test against a mocked letterboxd.com (needs Playwright)
 ```
 
-All code is in `src/`: `background.js` (toolbar button) and `content.js` (the deck, drawn in a Shadow DOM over letterboxd.com). One source tree; `build.py` writes a Manifest V3 manifest for Chromium (service worker) and one for Firefox (background script, add-on ID, data-collection declaration).
+All code is in `src/`: `background.js` (toolbar button) and `content.js` (the header button and the deck, drawn in a Shadow DOM over letterboxd.com). One source tree; `build.py` writes a Manifest V3 manifest for Chromium (service worker) and one for Firefox (background script, add-on ID, data-collection declaration).
 
 ## Releasing
 
@@ -67,9 +65,8 @@ Letterboxd's official API is invite-only, so the extension uses the same request
 | Director's films | `GET /director/<name>/` |
 | Your status | `POST /ajax/letterboxd-metadata/` with `productions=film:<id>` |
 | Film details / poster | `GET /film/<slug>/json/`, `/film/<slug>/poster/std/230/` |
-| Rate (1–10 = half stars, 0 = remove) | `POST /s/film:<id>/rate/` with `rating`, `__csrf` |
-| Un-mark watched | `POST /s/film:<id>/watch/` with `watched=false` |
-| Watchlist | `POST /film/<slug>/add-to-watchlist/` or `/remove-from-watchlist/` |
+| Rate (1–10 = half stars) | `POST /s/film:<id>/rate/` with `rating`, `__csrf` |
+| Watchlist | `POST /film/<slug>/add-to-watchlist/` |
 
 If Letterboxd changes these, the deck shows an error rather than guessing; the paths all live in `src/content.js`.
 

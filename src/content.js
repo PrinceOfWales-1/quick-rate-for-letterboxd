@@ -102,9 +102,7 @@
     if (!csrf) await getJSON('/film/the-lord-of-the-rings-the-fellowship-of-the-ring/json/').catch(() => {});
   }
   const rateFilm = async (film, n) => { await ensureCsrf(); return postForm(`/s/${film.uid}/rate/`, { rating: String(n), __csrf: csrf }); };
-  const unwatchFilm = async (film) => postForm(`/s/${film.uid}/watch/`, { watched: 'false', __csrf: csrf });
   const watchlistAdd = async (film) => { await ensureCsrf(); return postForm(`/film/${film.slug}/add-to-watchlist/`, { __csrf: csrf }); };
-  const watchlistRemove = async (film) => postForm(`/film/${film.slug}/remove-from-watchlist/`, { __csrf: csrf });
 
   // ---------- "For you": films your favourites point to ----------
   function signedInUser() {
@@ -198,7 +196,7 @@
 
   // ---------- deck state ----------
   const state = {
-    queue: [], history: [], rated: 0, skipped: 0, watchlisted: 0,
+    queue: [], done: new Set(), // films handled this session
     recs: null, recsPos: 0, page: 0,
     loading: false, exhausted: false, signedOut: false,
     current: null // { film, rating } once the top film has been rated
@@ -243,8 +241,7 @@
         if (done === null) { state.signedOut = true; break; }
         const inQueue = new Set(state.queue.map((f) => f.uid));
         if (state.current) inQueue.add(state.current.film.uid);
-        const seen = new Set(state.history.map((h) => h.film.uid));
-        const fresh = films.filter((f) => !done.has(f.uid) && !isSkipped(f.uid) && !inQueue.has(f.uid) && !seen.has(f.uid));
+        const fresh = films.filter((f) => !done.has(f.uid) && !isSkipped(f.uid) && !inQueue.has(f.uid) && !state.done.has(f.uid));
         if (!fresh.length) empty += 1;
         state.queue.push(...fresh.map(({ uid, slug, label }) => ({ uid, slug, label })));
       }
@@ -267,7 +264,7 @@
 .wrap{position:fixed;inset:0;z-index:2147483646;display:grid;place-items:center;background:rgba(10,13,16,.86);backdrop-filter:blur(6px);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Graphik,Helvetica,Arial,sans-serif;color:#def;padding:16px;overflow:auto}
 .panel{width:min(380px,100%);display:grid;gap:14px;justify-items:center}
 .stage{width:100%;display:grid;gap:14px;justify-items:center}
-.top{width:100%;display:flex;justify-content:space-between;align-items:center;color:#9ab;font-size:13px}
+.top{width:100%;display:flex;justify-content:flex-end;align-items:center;color:#9ab;font-size:13px}
 .icon{all:unset;cursor:pointer;width:44px;height:44px;display:grid;place-items:center;border-radius:50%;color:#9ab}
 .icon:hover,.icon:focus-visible{background:#2c3440;color:#fff}
 .card{position:relative;width:230px;aspect-ratio:2/3;border-radius:6px;overflow:hidden;background:#2c3440;box-shadow:0 18px 50px rgba(0,0,0,.6),inset 0 0 0 1px rgba(221,238,255,.12);touch-action:pan-y;user-select:none;cursor:grab;transition:transform .25s ease,opacity .25s ease}
@@ -293,10 +290,8 @@
 .btn.go:hover,.btn.go:focus-visible{background:#00c030}
 @keyframes pop{from{transform:scale(.85);opacity:0}to{transform:none;opacity:1}}
 .saved{color:#00e054;font-weight:600;min-height:20px;text-align:center}
-.hint{color:#678;font-size:12.5px;text-align:center}
 .status{color:#9ab;text-align:center;min-height:20px;font-size:14px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2c3440;color:#fff;padding:10px 14px;border-radius:8px;display:flex;gap:12px;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:calc(100% - 32px)}
-.toast button{all:unset;cursor:pointer;color:#40bcf4;font-weight:700}
 .empty{text-align:center;display:grid;gap:12px;justify-items:center;padding:30px 0}
 .empty a{color:#40bcf4}
 @media (prefers-reduced-motion:reduce){.card{transition:none}.btn.go{animation:none}}
@@ -348,7 +343,7 @@
     close.title = 'Close (Esc)';
     close.setAttribute('aria-label', 'Close');
     close.addEventListener('click', closeDeck);
-    top.append(el('span', 'count'), close);
+    top.append(close);
     const status = el('div', 'status');
     status.setAttribute('aria-live', 'polite');
     panel.append(top, el('div', 'stage'), status);
@@ -360,29 +355,19 @@
 
   function setStatus(t) { if (root) root.querySelector('.status').textContent = t || ''; }
 
-  function toast(text, actionLabel, action) {
+  function toast(text) {
     if (!root) return;
     root.querySelectorAll('.toast').forEach((t) => t.remove());
     const t = el('div', 'toast');
     t.append(el('span', '', text));
-    if (actionLabel) {
-      const b = el('button', '', actionLabel);
-      b.addEventListener('click', () => { t.remove(); action(); });
-      t.append(b);
-    }
     root.querySelector('.wrap').append(t);
     setTimeout(() => t.remove(), 6000);
-  }
-
-  function renderCount() {
-    root.querySelector('.count').textContent = `Rated ${state.rated} · Watchlist ${state.watchlisted} · Skipped ${state.skipped}`;
   }
 
   let ui = null; // handles into the current card's controls
 
   async function render() {
     if (!open || !root) return;
-    renderCount();
     const stage = root.querySelector('.stage');
     const film = state.queue[0];
     stage.replaceChildren();
@@ -398,7 +383,7 @@
         box.append(a);
       } else if (state.exhausted) {
         box.append(el('div', 'title', "That's every film we could find"));
-        box.append(el('div', 'sub', "You've rated or skipped all of them. Skipped films come back after 30 days."));
+        box.append(el('div', 'sub', 'Skipped films come back after 30 days.'));
       } else {
         box.append(el('div', 'sub', 'Loading…'));
       }
@@ -444,23 +429,18 @@
     const saved = el('div', 'saved', '');
     const row = el('div', 'row');
     const skipBtn = el('button', 'btn', '✕ Not seen');
-    skipBtn.title = 'Skip (X or swipe left)';
+    skipBtn.title = 'Not seen (X or swipe left)';
     skipBtn.addEventListener('click', skip);
     const wlBtn = el('button', 'btn', '+ Watchlist');
     wlBtn.title = 'Add to watchlist (W or swipe right)';
     wlBtn.addEventListener('click', watchlist);
-    const undoBtn = el('button', 'btn', '↶ Undo');
-    undoBtn.title = 'Undo (Z)';
-    undoBtn.disabled = !state.history.length && !(state.current && state.current.film === film);
-    undoBtn.addEventListener('click', undo);
     const nextBtn = el('button', 'btn go', 'Next →');
     nextBtn.title = 'Next film (Enter or →)';
     nextBtn.addEventListener('click', next);
-    row.append(skipBtn, wlBtn, undoBtn);
-    const hint = el('div', 'hint', 'Keys: 1–5 stars · Shift+number for a half · Enter next · X not seen · W watchlist · Z undo · Esc close');
+    row.append(skipBtn, wlBtn);
 
-    stage.append(card, meta, stars, saved, row, hint);
-    ui = { film, saved, row, skipBtn, wlBtn, undoBtn, nextBtn, paint };
+    stage.append(card, meta, stars, saved, row);
+    ui = { film, saved, row, skipBtn, wlBtn, nextBtn, paint };
     if (state.current && state.current.film === film) showRated(state.current.rating);
     attachSwipe(card);
 
@@ -491,7 +471,6 @@
     ui.saved.textContent = pending ? `Saving ${starsText(n)}…` : `Saved ${starsText(n)} to Letterboxd`;
     ui.skipBtn.hidden = true;
     ui.wlBtn.hidden = true;
-    ui.undoBtn.disabled = false;
     if (!ui.nextBtn.isConnected) { ui.row.prepend(ui.nextBtn); }
     if (!pending) ui.nextBtn.focus({ preventScroll: true });
   }
@@ -536,30 +515,20 @@
   function rate(n) {
     const film = state.queue[0];
     if (!film) return;
-    const first = !(state.current && state.current.film === film);
     state.current = { film, rating: n };
-    if (first) state.rated += 1;
-    renderCount();
     showRated(n, true);
     rateFilm(film, n).then(
       () => { if (state.current && state.current.film === film && state.current.rating === n) showRated(n); },
       (err) => {
-        state.rated -= 1;
-        if (state.current && state.current.film === film) {
-          state.current = null;
-          render();
-        } else {
-          state.history = state.history.filter((h) => !(h.film === film && h.type === 'rate'));
-          renderCount();
-        }
-        toast(`Couldn't save ${film.label}: ${err.message}`, 'Try again', () => { if (state.queue[0] === film) rate(n); });
+        if (state.current && state.current.film === film) { state.current = null; render(); }
+        toast(`Couldn't save ${film.label}: ${err.message}`);
       }
     );
   }
 
   function next() {
     if (!(state.current && state.current.film === state.queue[0])) return;
-    state.history.push({ type: 'rate', film: state.current.film, rating: state.current.rating });
+    state.done.add(state.current.film.uid);
     advance();
   }
 
@@ -569,62 +538,19 @@
     if (state.current && state.current.film === film) return next(); // already rated: just move on
     skips[film.uid] = Date.now();
     saveSkips();
-    state.history.push({ type: 'skip', film });
-    state.skipped += 1;
+    state.done.add(film.uid);
     advance();
   }
 
   function watchlist() {
     const film = state.queue[0];
     if (!film || (state.current && state.current.film === film)) return;
-    state.history.push({ type: 'watchlist', film });
-    state.watchlisted += 1;
+    state.done.add(film.uid);
     advance();
     watchlistAdd(film).then(
       () => setStatus(`Added ${film.label} to your watchlist`),
-      (err) => {
-        state.watchlisted -= 1;
-        state.history = state.history.filter((h) => h.film !== film);
-        renderCount();
-        toast(`Couldn't add ${film.label} to your watchlist: ${err.message}`);
-      }
+      (err) => toast(`Couldn't add ${film.label} to your watchlist: ${err.message}`)
     );
-  }
-
-  function undo() {
-    const film = state.queue[0];
-    // Undo a rating on the card you're looking at: stay on it, unrated.
-    if (film && state.current && state.current.film === film) {
-      state.current = null;
-      state.rated -= 1;
-      render();
-      rateFilm(film, 0).then(() => unwatchFilm(film)).then(
-        () => setStatus(`Removed your rating for ${film.label}`),
-        () => toast(`Couldn't remove the rating for ${film.label}. Fix it on its film page.`)
-      );
-      return;
-    }
-    const last = state.history.pop();
-    if (!last) return;
-    state.queue.unshift(last.film);
-    state.exhausted = false;
-    if (last.type === 'skip') {
-      delete skips[last.film.uid];
-      saveSkips();
-      state.skipped -= 1;
-      render();
-    } else if (last.type === 'watchlist') {
-      state.watchlisted -= 1;
-      render();
-      watchlistRemove(last.film).then(
-        () => setStatus(`Took ${last.film.label} off your watchlist`),
-        () => toast(`Couldn't take ${last.film.label} off your watchlist. Fix it on its film page.`)
-      );
-    } else {
-      // Bring back a rated film, still rated, so you can change or remove it.
-      state.current = { film: last.film, rating: last.rating };
-      render();
-    }
   }
 
   function onKey(e) {
@@ -637,7 +563,6 @@
     else if (k === 'Enter' || k === 'ArrowRight') next();
     else if (k === 'x' || k === 'X' || k === 'ArrowLeft') skip();
     else if (k === 'w' || k === 'W') watchlist();
-    else if (k === 'z' || k === 'Z' || (k === 'Backspace' && !e.target.isContentEditable)) undo();
     else handled = false;
     if (handled) { e.preventDefault(); e.stopPropagation(); }
   }
@@ -657,6 +582,35 @@
     if (host) host.style.display = 'none';
     document.removeEventListener('keydown', onKey, true);
   }
+
+  // ---------- the "Rate" button on Letterboxd's header ----------
+  function addSiteButton() {
+    if (document.getElementById('quickrate-nav')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'quickrate-nav';
+    btn.title = 'Quick Rate: rate films one at a time';
+    btn.textContent = '★ Rate';
+    Object.assign(btn.style, {
+      cursor: 'pointer', border: '0', borderRadius: '3px', background: '#40bcf4', color: '#fff',
+      font: '700 12px/26px Graphik,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif',
+      letterSpacing: '.075em', textTransform: 'uppercase', padding: '0 10px', height: '26px', whiteSpace: 'nowrap'
+    });
+    btn.addEventListener('click', (e) => { e.preventDefault(); openDeck(); });
+    const list = document.querySelector('header nav.main-nav ul.navitems');
+    if (list) {
+      const li = document.createElement('li');
+      li.className = 'navitem';
+      li.style.display = 'flex';
+      li.style.alignItems = 'center';
+      li.append(btn);
+      list.append(li);
+    } else {
+      Object.assign(btn.style, { position: 'fixed', right: '16px', bottom: '16px', zIndex: '2147483645', height: '40px', lineHeight: '40px', padding: '0 16px', borderRadius: '20px', boxShadow: '0 6px 20px rgba(0,0,0,.4)' });
+      document.body.append(btn);
+    }
+  }
+  addSiteButton();
 
   api.runtime.onMessage.addListener((msg) => {
     if (msg && msg.type === 'quickrate-toggle') { open ? closeDeck() : openDeck(); }

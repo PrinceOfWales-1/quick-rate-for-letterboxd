@@ -65,7 +65,8 @@ def handle(route):
             posts.append((m.group(2), m.group(1), parse_qs(req.post_data or "")))
             return j({"result": True, "csrf": "tok-after-post"})
     return html("<html><head><script>var person = { username: \"owaindutfield\", loggedIn: true };</script></head>"
-                "<body class='logged-in'><h1>Letterboxd (mock)</h1></body></html>")
+                "<body class='logged-in'><header id='header'><nav class='main-nav'><ul class='navitems'><li class='navitem'><a>+ Log</a></li></ul></nav></header>"
+                "<h1>Letterboxd (mock)</h1></body></html>")
 
 
 def sh(page, js):
@@ -92,7 +93,11 @@ with sync_playwright() as p:
     ctx.route("https://letterboxd.com/**", handle)
     ctx.route("https://a.ltrbxd.com/**", handle)
     page = ctx.new_page()
-    page.goto("https://letterboxd.com/films/popular/#quickrate")
+    page.goto("https://letterboxd.com/films/popular/")
+    page.wait_for_selector("header nav.main-nav ul.navitems #quickrate-nav", timeout=8000)
+    check(page.inner_text("#quickrate-nav") == "★ RATE" or page.inner_text("#quickrate-nav").upper() == "★ RATE", "Rate button sits in Letterboxd's header")
+    page.screenshot(path=f"{SHOTS}/0-header.png", clip={"x": 0, "y": 0, "width": 900, "height": 120})
+    page.click("#quickrate-nav")
     page.wait_for_function("document.getElementById('quickrate-host')?.shadowRoot?.querySelector('.card img')", timeout=10000)
     page.wait_for_timeout(300)
 
@@ -106,7 +111,7 @@ with sync_playwright() as p:
     page.wait_for_function("document.getElementById('quickrate-host').shadowRoot.querySelector('.saved').textContent.startsWith('Saved')")
     check(title(page) == "Test Film 50", "rating keeps the film on screen")
     check(sh(page, "!!r.querySelector('.btn.go')"), "Next button appears after saving")
-    check(sh(page, "[...r.querySelectorAll('.row .btn')].filter(b => b.offsetParent).map(b => b.textContent)") == ["Next →", "↶ Undo"], "rated card shows only Next and Undo")
+    check(sh(page, "[...r.querySelectorAll('.row .btn')].filter(b => b.offsetParent).map(b => b.textContent)") == ["Next →"], "rated card shows only Next")
     page.wait_for_timeout(400)
     check(sh(page, "r.querySelector('.saved').textContent") == "Saved ★★★★ to Letterboxd", "Saved message shows the stars")
     page.screenshot(path=f"{SHOTS}/2-rated.png")
@@ -126,16 +131,7 @@ with sync_playwright() as p:
     # Skip with X
     page.keyboard.press("x")
     page.wait_for_timeout(300)
-    t4 = title(page)
-    # Undo skip -> back
-    page.keyboard.press("z")
-    page.wait_for_timeout(300)
-    check(title(page) == t3 or title(page) == t4, "Z brings the skipped film back")
-    # Undo watchlist
-    page.keyboard.press("z"); page.wait_for_timeout(300)
-    check(title(page) == t3 or title(page) == t2, f"second Z brings the watchlisted film back ({title(page)})")
-    page.keyboard.press("w"); page.wait_for_timeout(300)
-
+    check(title(page) not in (t3,), f"X moves on ({t3})")
     # Swipe right = watchlist, swipe left = skip
     def swipe(dx):
         b = page.evaluate("(() => { const c = document.getElementById('quickrate-host').shadowRoot.querySelector('.card').getBoundingClientRect(); return [c.x + c.width/2, c.y + c.height/2]; })()")
@@ -182,7 +178,7 @@ with sync_playwright() as p:
     rates = [(u, q["rating"][0]) for a, u, q in posts if a == "rate"]
     print("  posts:", [(a, u, q.get("rating", q.get("watched", [""]))[0] if q else "") for a, u, q in posts])
     check(rates[:2] == [("film:50", "8"), ("film:50", "7")], "both ratings were sent for film 50")
-    check(any(a == "add-to-watchlist" for a, _, _ in posts) and any(a == "remove-from-watchlist" for a, _, _ in posts), "watchlist add and undo-remove were sent")
+    check(any(a == "add-to-watchlist" for a, _, _ in posts), "watchlist add was sent")
     check(all(q.get("__csrf") for _, _, q in posts), "every write carries the CSRF token")
     ctx.close()
 print("ALL CHECKS PASSED")
