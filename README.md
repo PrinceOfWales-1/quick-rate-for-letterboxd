@@ -37,11 +37,7 @@ All code is in `src/`: `background.js` (toolbar button) and `content.js` (the he
 
 ## Releasing
 
-Bump `version` in `build.py`, commit, then tag and push:
-
-```
-git tag v0.2.0 && git push --tags
-```
+Bump `version` in `build.py` and push to `main`. Then publish a release whose tag matches the version (e.g. `v0.3.0`), either with `git tag v0.3.0 && git push --tags` or on github.com under **Releases → Draft a new release** (type the tag, **Create new tag**, **Publish**).
 
 GitHub Actions builds, lints and tests, creates a GitHub Release with both zips, and submits to every store whose keys are saved as repository secrets (**Settings → Secrets and variables → Actions**):
 
