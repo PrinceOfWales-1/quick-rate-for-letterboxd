@@ -19,7 +19,7 @@ BASE = {
     "manifest_version": 3,
     "name": "Quick Rate for Letterboxd",
     "version": "0.3.0",
-    "description": "Rate films one at a time, straight to your Letterboxd. Stars to rate, X or swipe to skip.",
+    "description": "Rate films on Letterboxd one at a time. Picks from your favourites, half stars, swipe to skip or add to watchlist.",
     "icons": {s: f"icons/icon-{s}.png" for s in ("16", "32", "48", "128")},
     "action": {
         "default_title": "Quick rate films",
